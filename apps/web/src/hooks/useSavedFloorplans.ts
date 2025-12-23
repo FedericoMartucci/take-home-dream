@@ -1,28 +1,41 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import type { LayoutDraft } from "@dream/shared";
 import type { SavedFloorplan } from "../lib/floorplansStorage";
-import { deleteFloorplan, loadFloorplans, upsertFloorplan } from "../lib/floorplansStorage";
+import { FLOORPLANS_CHANGED_EVENT, FLOORPLANS_STORAGE_KEY, deleteFloorplan, getFloorplansSnapshot, upsertFloorplan } from "../lib/floorplansStorage";
+
+const EMPTY: SavedFloorplan[] = [];
+
+function subscribe(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === FLOORPLANS_STORAGE_KEY) callback();
+  };
+  const onCustom = () => callback();
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(FLOORPLANS_CHANGED_EVENT, onCustom);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(FLOORPLANS_CHANGED_EVENT, onCustom);
+  };
+}
 
 export function useSavedFloorplans() {
-  const [saved, setSaved] = useState<SavedFloorplan[]>(() =>
-    loadFloorplans().sort((a, b) => b.updatedAt - a.updatedAt)
-  );
-
   const refresh = useCallback(() => {
-    setSaved(loadFloorplans().sort((a, b) => b.updatedAt - a.updatedAt));
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(new Event(FLOORPLANS_CHANGED_EVENT));
   }, []);
 
   const upsert = useCallback((next: SavedFloorplan) => {
     upsertFloorplan(next);
-    refresh();
-  }, [refresh]);
+  }, []);
 
   const remove = useCallback((id: string) => {
     deleteFloorplan(id);
-    refresh();
-  }, [refresh]);
+  }, []);
+
+  const saved = useSyncExternalStore(subscribe, getFloorplansSnapshot, () => EMPTY);
 
   const findById = useCallback((id: string) => saved.find((s) => s.id === id) ?? null, [saved]);
 

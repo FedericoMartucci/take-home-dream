@@ -10,7 +10,11 @@ export type SavedFloorplan = {
   draft: LayoutDraft;
 };
 
-const STORAGE_KEY = "dream.floorplans.v1";
+export const FLOORPLANS_STORAGE_KEY = "dream.floorplans.v1";
+export const FLOORPLANS_CHANGED_EVENT = "dream:floorplans";
+
+let cachedRaw: string | null = null;
+let cachedSnapshot: SavedFloorplan[] = [];
 
 function safeParse<T>(value: string | null): T | null {
   if (!value) return null;
@@ -23,14 +27,35 @@ function safeParse<T>(value: string | null): T | null {
 
 export function loadFloorplans(): SavedFloorplan[] {
   if (typeof window === "undefined") return [];
-  const parsed = safeParse<SavedFloorplan[]>(window.localStorage.getItem(STORAGE_KEY));
+  const parsed = safeParse<SavedFloorplan[]>(window.localStorage.getItem(FLOORPLANS_STORAGE_KEY));
   if (!parsed || !Array.isArray(parsed)) return [];
   return parsed.filter((x) => x && typeof x.id === "string" && x.draft && x.draft.boundary);
 }
 
+export function getFloorplansSnapshot(): SavedFloorplan[] {
+  if (typeof window === "undefined") return [];
+  const raw = window.localStorage.getItem(FLOORPLANS_STORAGE_KEY);
+  if (raw === cachedRaw) return cachedSnapshot;
+  cachedRaw = raw;
+  const parsed = safeParse<SavedFloorplan[]>(raw);
+  if (!parsed || !Array.isArray(parsed)) {
+    cachedSnapshot = [];
+    return cachedSnapshot;
+  }
+  cachedSnapshot = parsed
+    .filter((x) => x && typeof x.id === "string" && x.draft && x.draft.boundary)
+    .slice()
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  return cachedSnapshot;
+}
+
 export function saveFloorplans(list: SavedFloorplan[]) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  const raw = JSON.stringify(list);
+  window.localStorage.setItem(FLOORPLANS_STORAGE_KEY, raw);
+  cachedRaw = raw;
+  cachedSnapshot = list.slice().sort((a, b) => b.updatedAt - a.updatedAt);
+  window.dispatchEvent(new Event(FLOORPLANS_CHANGED_EVENT));
 }
 
 export function upsertFloorplan(next: SavedFloorplan) {
@@ -45,4 +70,3 @@ export function deleteFloorplan(id: string) {
   const list = loadFloorplans().filter((x) => x.id !== id);
   saveFloorplans(list);
 }
-

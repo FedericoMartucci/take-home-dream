@@ -1,19 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import type { LayoutVariant, Room, RoomType } from "@dream/shared";
-
-export type LayoutStats = {
-  buildingW: number;
-  buildingH: number;
-  buildingArea: number;
-  roomsArea: number;
-  occupiedPct: number;
-  freePct: number;
-  roomsCount: number;
-  doorsCount: number;
-  counts: Record<RoomType, number>;
-};
+import type { LayoutVariant, Room } from "@dream/shared";
 
 export function TerrainRoomsPanel({
   active,
@@ -28,8 +16,7 @@ export function TerrainRoomsPanel({
   rooms,
   selectedRoomId,
   onSelectRoom,
-  onDeleteRoom,
-  stats
+  onDeleteRoom
 }: {
   active: LayoutVariant | null;
   currentName: string;
@@ -44,7 +31,6 @@ export function TerrainRoomsPanel({
   selectedRoomId: string | null;
   onSelectRoom: (id: string) => void;
   onDeleteRoom: (id: string) => void;
-  stats: LayoutStats | null;
 }) {
   return (
     <section className="panel" style={{ "--delay": "0.05s" } as CSSProperties}>
@@ -117,34 +103,7 @@ export function TerrainRoomsPanel({
             <div className="small">Start by adding your first room.</div>
           )}
         </div>
-
-        <div className="section">
-          <div className="sectionTitle">Stats</div>
-          {stats ? (
-            <>
-              <div className="scoreGrid">
-                <div>Building size</div><div>{stats.buildingW.toFixed(0)}×{stats.buildingH.toFixed(0)}</div>
-                <div>Building area</div><div>{Math.round(stats.buildingArea).toLocaleString()} sq ft</div>
-                <div>Rooms</div><div>{stats.roomsCount}</div>
-                <div>Doors</div><div>{stats.doorsCount}</div>
-                <div>Occupied</div><div>{stats.occupiedPct.toFixed(1)}%</div>
-                <div>Free</div><div>{stats.freePct.toFixed(1)}%</div>
-              </div>
-              <div className="divider" />
-              <div className="scoreGrid">
-                <div>Living</div><div>{stats.counts.living}</div>
-                <div>Kitchen</div><div>{stats.counts.kitchen}</div>
-                <div>Bedroom</div><div>{stats.counts.bedroom}</div>
-                <div>Bathroom</div><div>{stats.counts.bathroom}</div>
-                <div>Study</div><div>{stats.counts.study}</div>
-              </div>
-            </>
-          ) : (
-            <div className="small">No stats yet.</div>
-          )}
-        </div>
       </div>
     </section>
   );
 }
-

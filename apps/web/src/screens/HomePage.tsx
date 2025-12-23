@@ -6,6 +6,7 @@ import { ConfirmDeleteModal } from "../components/modals/ConfirmDeleteModal";
 import { CreateFloorplanModal } from "../components/modals/CreateFloorplanModal";
 import { CanvasPanel } from "../components/builder/CanvasPanel";
 import { SelectedRoomPanel } from "../components/builder/SelectedRoomPanel";
+import { StatsPanel } from "../components/builder/StatsPanel";
 import { TerrainRoomsPanel } from "../components/builder/TerrainRoomsPanel";
 import { LibraryView } from "../components/library/LibraryView";
 import { clamp } from "../lib/layoutModel";
@@ -73,7 +74,6 @@ export default function HomePage() {
             selectedRoomId={app.selectedRoomId}
             onSelectRoom={(id) => app.selectRoom(id)}
             onDeleteRoom={app.handleDeleteRoom}
-            stats={app.stats}
           />
 
           <CanvasPanel
@@ -90,12 +90,15 @@ export default function HomePage() {
             onAddRoom={() => app.setAddRoomOpen(true)}
           />
 
-          <SelectedRoomPanel
-            active={app.active}
-            selectedRoom={app.selectedRoom}
-            onUpdateLabel={app.updateSelectedLabel}
-            onDeleteRoom={() => app.selectedRoom && app.handleDeleteRoom(app.selectedRoom.id)}
-          />
+          <div className="rightStack">
+            <StatsPanel stats={app.stats} />
+            <SelectedRoomPanel
+              active={app.active}
+              selectedRoom={app.selectedRoom}
+              onUpdateLabel={app.updateSelectedLabel}
+              onDeleteRoom={() => app.selectedRoom && app.handleDeleteRoom(app.selectedRoom.id)}
+            />
+          </div>
         </main>
       )}
 
@@ -137,4 +140,3 @@ export default function HomePage() {
     </div>
   );
 }
-
