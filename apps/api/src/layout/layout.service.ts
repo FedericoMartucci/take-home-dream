@@ -62,7 +62,12 @@ export class LayoutService {
 
   validate(layout: LayoutDraft): ValidateLayoutResponse {
     const boundaryRect = layout.boundaryRect ?? normalizeBoundaryToRect(layout.boundary).rect;
-    const violations = validateLayout(layout.rooms, boundaryRect, layout.obstacles ?? []);
+    let doors = layout.doors;
+    if (!doors) {
+      const built = buildWallsFromRooms(layout.rooms, boundaryRect);
+      doors = computeDoorMST(layout.rooms, built.walls, built.wallIndex);
+    }
+    const violations = validateLayout(layout.rooms, boundaryRect, layout.obstacles ?? [], doors);
     return { ok: violations.length === 0, violations };
   }
 
@@ -95,7 +100,7 @@ export class LayoutService {
         score,
         warnings: [],
         explanations: ["Applied repair pass to resolve overlaps."],
-        violations: validateLayout(repaired.rooms, boundaryRect, layout.obstacles ?? []),
+        violations: validateLayout(repaired.rooms, boundaryRect, layout.obstacles ?? [], doors),
         boundary: layout.boundary,
         boundaryRect,
         obstacles: layout.obstacles,

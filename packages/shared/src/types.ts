@@ -48,7 +48,6 @@ export type LayoutConstraints = {
   compactness?: number; // 0..1 higher is tighter packing
   daylight?: number; // 0..1 higher favors exterior exposure
   symmetry?: number; // 0..1 higher favors symmetry
-  minCorridorWidth?: number;
   gridSize?: number;
 };
 
@@ -61,7 +60,7 @@ export type Obstacle = {
 };
 
 export type LayoutViolation = {
-  code: "overlap" | "out_of_bounds" | "min_size" | "obstacle" | "door";
+  code: "overlap" | "out_of_bounds" | "min_size" | "obstacle" | "door" | "coherence" | "circulation";
   message: string;
   roomIds?: string[];
   data?: Record<string, number | string>;

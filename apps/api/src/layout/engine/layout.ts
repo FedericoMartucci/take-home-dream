@@ -97,6 +97,15 @@ function segKey(a: Point, b: Point): string {
   return `${ax},${ay}->${bx},${by}`;
 }
 
+function stableWallId(kind: "exterior" | "interior", seg: { a: Point; b: Point }): string {
+  const n = normalizeSegment(seg.a, seg.b);
+  const ax = n.a.x.toFixed(6);
+  const ay = n.a.y.toFixed(6);
+  const bx = n.b.x.toFixed(6);
+  const by = n.b.y.toFixed(6);
+  return `W_${kind}_${ax}_${ay}_${bx}_${by}`;
+}
+
 function isOnBoundary(seg: { a: Point; b: Point }, boundary: Rect): boolean {
   const { a, b } = seg;
   // axis-aligned only
@@ -127,10 +136,10 @@ export function buildWallsFromRooms(
 
   // Convert to walls, then merge colinear contiguous segments
   const raw: Wall[] = [];
-  for (const { seg, count } of counts.values()) {
+  for (const { seg } of counts.values()) {
     const kind: "exterior" | "interior" = isOnBoundary(seg, boundary) ? "exterior" : "interior";
     raw.push({
-      id: "W_" + raw.length,
+      id: stableWallId(kind, seg),
       kind,
       a: seg.a,
       b: seg.b
@@ -138,8 +147,8 @@ export function buildWallsFromRooms(
   }
 
   const merged = mergeWalls(raw);
-  // re-id
-  const walls = merged.map((w, i) => ({ ...w, id: `W${i}` }));
+  // Keep ids stable across recomputations (based on geometry).
+  const walls = merged.map((w) => ({ ...w, id: stableWallId(w.kind, { a: w.a, b: w.b }) }));
 
   const wallIndex: WallIndex = { byOrientationCoord: new Map() };
   for (const w of walls) {
@@ -359,6 +368,13 @@ export function computeDoorMST(rooms: Room[], walls: Wall[], wallIndex: WallInde
   const doors: Door[] = [];
   const doorWidth = 1.0; // model units
 
+  const stableDoorId = (aId: string, bId: string | null) => {
+    if (!bId) return `D_${aId}_EXT`;
+    const lo = aId < bId ? aId : bId;
+    const hi = aId < bId ? bId : aId;
+    return `D_${lo}_${hi}`;
+  };
+
   for (const picked of pickedEdges) {
     const a = picked.i;
     const b = picked.j;
@@ -381,11 +397,13 @@ export function computeDoorMST(rooms: Room[], walls: Wall[], wallIndex: WallInde
       t = clamp((mid - x0) / (length || 1), 0.05, 0.95);
     }
 
+    const aId = rooms[a].id;
+    const bId = rooms[b].id;
     doors.push({
-      id: `D${doors.length}`,
+      id: stableDoorId(aId, bId),
       wallId: wall.id,
-      roomAId: rooms[a].id,
-      roomBId: rooms[b].id,
+      roomAId: aId,
+      roomBId: bId,
       t,
       width: Math.min(doorWidth, Math.max(0.5, Math.min(doorWidth, shared.hi - shared.lo)))
     });
@@ -396,7 +414,7 @@ export function computeDoorMST(rooms: Room[], walls: Wall[], wallIndex: WallInde
   const exteriorWall = pickExteriorWallForRoom(living, walls);
   if (exteriorWall) {
     doors.push({
-      id: `D${doors.length}`,
+      id: stableDoorId(living.id, null),
       wallId: exteriorWall.id,
       roomAId: living.id,
       roomBId: null,
@@ -442,7 +460,7 @@ export function computeDoorMST(rooms: Room[], walls: Wall[], wallIndex: WallInde
       t = clamp((mid - x0) / (length || 1), 0.05, 0.95);
     }
     doors.push({
-      id: `D${doors.length}`,
+      id: stableDoorId(r.id, rooms[other].id),
       wallId: wall.id,
       roomAId: r.id,
       roomBId: rooms[other].id,
@@ -490,7 +508,8 @@ function clampRoomToBoundary(room: Room, boundary: Rect): Room {
 export function validateLayout(
   rooms: Room[],
   boundary: Rect,
-  obstacles: Obstacle[] = []
+  obstacles: Obstacle[] = [],
+  doors?: Door[]
 ): LayoutViolation[] {
   const violations: LayoutViolation[] = [];
 
@@ -524,6 +543,74 @@ export function validateLayout(
           roomIds: [rooms[i].id, rooms[j].id]
         });
       }
+    }
+  }
+
+  // Semantic coherence checks (lightweight but useful for UX).
+  const baths = rooms.filter((r) => r.type === "bathroom");
+  for (let i = 0; i < baths.length; i++) {
+    for (let j = i + 1; j < baths.length; j++) {
+      if (sharedWallBetween(baths[i].rect, baths[j].rect)) {
+        violations.push({
+          code: "coherence",
+          message: `Bathrooms ${baths[i].label} and ${baths[j].label} are adjacent.`,
+          roomIds: [baths[i].id, baths[j].id]
+        });
+      }
+    }
+  }
+
+  // Circulation: ensure non-bathrooms can be reached without bathrooms being the only spine.
+  const doorsToUse = doors ?? (() => {
+    const built = buildWallsFromRooms(rooms, boundary);
+    return computeDoorMST(rooms, built.walls, built.wallIndex);
+  })();
+
+  const living = rooms.find((r) => r.type === "living") ?? rooms[0];
+  const typeById = new Map<string, RoomType>();
+  for (const r of rooms) typeById.set(r.id, r.type);
+
+  const graph = new Map<string, string[]>();
+  for (const r of rooms) {
+    if (r.type === "bathroom") continue;
+    graph.set(r.id, []);
+  }
+  for (const d of doorsToUse) {
+    if (!d.roomBId) continue;
+    const aType = typeById.get(d.roomAId);
+    const bType = typeById.get(d.roomBId);
+    if (!aType || !bType) continue;
+    if (aType === "bathroom" || bType === "bathroom") continue;
+    graph.get(d.roomAId)?.push(d.roomBId);
+    graph.get(d.roomBId)?.push(d.roomAId);
+  }
+
+  const seen = new Set<string>();
+  const q: string[] = [];
+  if (living && graph.has(living.id)) {
+    seen.add(living.id);
+    q.push(living.id);
+  }
+  while (q.length) {
+    const cur = q.shift();
+    if (!cur) break;
+    for (const nxt of graph.get(cur) ?? []) {
+      if (!seen.has(nxt)) {
+        seen.add(nxt);
+        q.push(nxt);
+      }
+    }
+  }
+
+  for (const r of rooms) {
+    if (r.type === "bathroom") continue;
+    if (r.id === living.id) continue;
+    if (!seen.has(r.id)) {
+      violations.push({
+        code: "circulation",
+        message: `Room ${r.label} is only reachable by passing through a bathroom.`,
+        roomIds: [r.id]
+      });
     }
   }
 

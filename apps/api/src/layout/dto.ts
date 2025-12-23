@@ -219,10 +219,6 @@ class LayoutConstraintsDto {
 
   @IsOptional()
   @IsNumber()
-  minCorridorWidth?: number;
-
-  @IsOptional()
-  @IsNumber()
   gridSize?: number;
 }
 
