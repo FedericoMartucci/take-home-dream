@@ -1,0 +1,20 @@
+{
+  "name": "dream-floorplan-monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build:shared": "npm --workspace @dream/shared run build",
+    "dev:web": "npm --workspace @dream/web run dev",
+    "dev:api": "npm --workspace @dream/api run start:dev",
+    "dev": "npm run build:shared && concurrently -n API,WEB -c auto \"npm run dev:api\" \"npm run dev:web\"",
+    "lint": "npm --workspace @dream/web run lint && npm --workspace @dream/api run lint",
+    "format": "prettier -w ."
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0",
+    "prettier": "^3.3.3"
+  }
+}
